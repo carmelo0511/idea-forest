@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Idea Forest</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231a1815'/%3E%3Cpath d='M16 7l2 7 7 2-7 2-2 7-2-7-7-2 7-2z' fill='%23e23d1c'/%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Schibsted+Grotesk:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --paper: #f2efe6;
+    --ink: #1f1d18;
+    --ink-soft: #8d887b;
+    --line: #d9d4c5;
+    --ember: #e23d1c;
+    --chip-bg: #fdfcf7;
+    --chip-border: #e3ded0;
+    --serif: "Newsreader", Georgia, serif;
+    --sans: "Schibsted Grotesk", "Helvetica Neue", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--paper);
+    font-family: var(--sans);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* faint paper grain */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.35;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.04 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  #stage {
+    position: fixed;
+    inset: 0;
+    cursor: grab;
+    overflow: hidden;
+  }
+  #stage.dragging { cursor: grabbing; }
+
+  #wires {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  #wires line {
+    stroke: var(--line);
+    stroke-width: 1;
+    transition: opacity 0.45s ease;
+  }
+  #wires line.leaf-wire { transition: none; }
+
+  #world {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  /* ---------- center ---------- */
+  .center {
+    position: absolute;
+    left: 0; top: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    transform: translate(-50%, -50%);
+    pointer-events: auto;
+    user-select: none;
+    transition: opacity 0.45s ease;
+    cursor: grab;
+  }
+  .center.dragging { cursor: grabbing; }
+  .center .spark { width: 46px; height: 46px; display: block; transform-origin: center; }
+  @keyframes spark-hit {
+    0%   { transform: scale(1) rotate(0deg); }
+    30%  { transform: scale(1.3) rotate(-8deg); }
+    60%  { transform: scale(0.88) rotate(5deg); }
+    100% { transform: scale(1) rotate(0deg); }
+  }
+  .center .spark.spark-hit { animation: spark-hit 0.35s ease; }
+  .center h1 {
+    font-family: var(--serif);
+    font-weight: 500;
+    font-size: 21px;
+    letter-spacing: 0.01em;
+    margin-top: 2px;
+  }
+  .center .locale {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--ink-soft);
+  }
+  .center .locale svg { width: 12px; height: 12px; stroke: var(--ink-soft); }
+
+  /* ---------- nodes ---------- */
+  .node {
+    position: absolute;
+    left: 0; top: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transform: translate(-50%, -50%);
+    pointer-events: auto;
+    cursor: pointer;
+    user-select: none;
+    transition: opacity 0.45s ease;
+  }
+  .node .icon-box {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
+    border: 1.5px solid transparent;
+    transition: border-color 0.25s ease, background 0.25s ease, transform 0.25s ease;
+  }
+  .node .icon-box svg {
+    width: 24px;
+    height: 24px;
+    fill: var(--ink);
+    shape-rendering: crispEdges;
+    transform-origin: center;
+  }
+  @keyframes bonk {
+    0%   { transform: scale(1, 1); }
+    35%  { transform: scale(1.22, 0.78); }
+    70%  { transform: scale(0.9, 1.1); }
+    100% { transform: scale(1, 1); }
+  }
+  .node .icon-box svg.bonk { animation: bonk 0.22s ease; }
+  .node .label {
+    font-size: 13.5px;
+    font-weight: 400;
+    letter-spacing: 0.005em;
+    margin-top: 1px;
+  }
+  .node .sub {
+    font-size: 11.5px;
+    color: var(--ink-soft);
+    margin-top: 3px;
+    opacity: 0;
+    transform: translateY(-2px);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    white-space: nowrap;
+    height: 0;
+  }
+  .node:hover .sub, .node.focused .sub {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  .node:hover .icon-box { transform: translateY(-2px); }
+  .node.focused .icon-box {
+    border-color: var(--ember);
+    background: var(--chip-bg);
+    transform: none;
+  }
+  .node { cursor: grab; }
+  .node.dragging { cursor: grabbing; }
+  .node.focused { cursor: default; }
+
+  /* ---------- dimming ---------- */
+  .dim { opacity: 0.09; pointer-events: none; }
+  /* hover focus: softer fade, still interactive */
+  .faded { opacity: 0.14; }
+
+  /* ---------- leaves ---------- */
+  .leaf {
+    position: absolute;
+    left: 0; top: 0;
+    transform: translate(-50%, -50%);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 11px 5px 9px;
+    background: var(--chip-bg);
+    border: 1px solid var(--chip-border);
+    border-radius: 7px;
+    box-shadow: 0 1px 3px rgba(31, 29, 24, 0.05);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--ink);
+    white-space: nowrap;
+    pointer-events: auto;
+    opacity: 0;
+  }
+  .leaf::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    background: var(--ember);
+    flex: 0 0 auto;
+  }
+
+  /* ---------- hint ---------- */
+  #hint {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-soft);
+    opacity: 0;
+    transition: opacity 0.4s ease;
+    pointer-events: none;
+  }
+  #hint.show { opacity: 1; }
+
+  /* ================= katana loader ================= */
+  #loader {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    pointer-events: none;
+    /* every swing kicks the screen; the final blow kicks hardest */
+    animation: l-shake 0.12s 0.56s, l-shake 0.12s 0.93s, l-shake-big 0.3s 1.3s;
+  }
+  @keyframes l-shake {
+    25% { translate: 4px -3px; }
+    50% { translate: -4px 2px; }
+    75% { translate: 2px 2px; }
+  }
+  @keyframes l-shake-big {
+    15% { translate: 9px -6px; }
+    35% { translate: -8px 5px; }
+    55% { translate: 6px 4px; }
+    75% { translate: -4px -3px; }
+  }
+
+  /* the dark screen, pre-cut into pieces along the slash lines */
+  #loader .piece {
+    position: absolute;
+    inset: 0;
+    background: #16140f;
+    will-change: transform;
+  }
+  /* one cut straight through the logo → the screen opens as two halves
+     along that exact line, sliding apart in opposite directions */
+  #loader .p1 { clip-path: polygon(0 0, 100% 0, 100% 22%, 0 78%); animation: split1 0.55s 1.5s cubic-bezier(0.55, 0, 0.85, 0.36) forwards; }
+  #loader .p2 { clip-path: polygon(0 78%, 100% 22%, 100% 100%, 0 100%); animation: split2 0.55s 1.52s cubic-bezier(0.55, 0, 0.85, 0.36) forwards; }
+  @keyframes split1 { to { transform: translate(9vw, -118vh) rotate(-2deg); } }
+  @keyframes split2 { to { transform: translate(-9vw, 118vh) rotate(2deg); } }
+
+  /* circular blade sweeps orbiting the center logo */
+  #loader .arcs {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: min(95vmin, 660px);
+    height: min(95vmin, 660px);
+    transform: translate(-50%, -50%);
+    overflow: visible;
+  }
+  #loader .arcs circle {
+    fill: none;
+    stroke-linecap: round;
+    opacity: 0;
+  }
+  #loader .arcs .glow { stroke: #e23d1c; stroke-width: 10; filter: blur(5px) drop-shadow(0 0 14px rgba(226, 61, 28, 0.9)); }
+  #loader .arcs .core { stroke: #fff3e2; stroke-width: 3; filter: drop-shadow(0 0 5px #ffb068); }
+  /* --c: circumference, --l: comet length at full extension, --noff: travel */
+  #loader .a1 circle { --c: 1131; --l: 420; --noff: -1131; animation: arc-sweep 0.55s 0.25s cubic-bezier(0.5, 0.05, 0.6, 0.95) forwards; }
+  #loader .a2 circle { --c: 785;  --l: 300; --noff: 785;   animation: arc-sweep 0.48s 0.64s cubic-bezier(0.5, 0.05, 0.6, 0.95) forwards; }
+  #loader .a3 circle { --c: 1414; --l: 540; --noff: -1414; animation: arc-sweep 0.46s 1.0s  cubic-bezier(0.5, 0.05, 0.6, 0.95) forwards; }
+  @keyframes arc-sweep {
+    0%   { stroke-dasharray: 0 var(--c); stroke-dashoffset: 0; opacity: 0; }
+    12%  { opacity: 1; }
+    40%  { stroke-dasharray: var(--l) var(--c); }
+    100% { stroke-dasharray: 50 var(--c); stroke-dashoffset: var(--noff); opacity: 0; }
+  }
+
+  /* the finishing blow: a straight blade streak right through the logo */
+  #loader .final-slash {
+    position: absolute;
+    top: 78vh;
+    left: 0;
+    width: 125vw;
+    height: 3px;
+    opacity: 0;
+    transform-origin: 0 50%;
+    --rot: rotate(atan2(-56vh, 100vw));
+    background: linear-gradient(90deg, transparent, #ffc890 16%, #fff7ec 50%, #ffc890 84%, transparent);
+    filter: drop-shadow(0 0 6px #e23d1c) drop-shadow(0 0 20px rgba(226, 61, 28, 0.6));
+    animation: final-sweep 0.26s 1.18s ease-in forwards;
+  }
+  @keyframes final-sweep {
+    0%   { transform: var(--rot) scaleX(0); opacity: 1; }
+    60%  { transform: var(--rot) scaleX(1); opacity: 1; }
+    100% { transform: var(--rot) scaleX(1); opacity: 0; }
+  }
+
+  /* white-hot impact flash at each hit */
+  #loader .flash {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    mix-blend-mode: screen;
+  }
+  #loader .f1 { background: radial-gradient(circle at 44% 56%, rgba(255, 240, 220, 0.7), rgba(255, 190, 130, 0.2) 30%, transparent 58%); animation: flash-pop 0.18s 0.55s ease-out forwards; }
+  #loader .f2 { background: radial-gradient(circle at 55% 44%, rgba(255, 240, 220, 0.7), rgba(255, 190, 130, 0.2) 30%, transparent 58%); animation: flash-pop 0.18s 0.92s ease-out forwards; }
+  #loader .f3 { background: radial-gradient(circle at 50% 50%, rgba(255, 245, 230, 0.95), rgba(255, 190, 130, 0.35) 42%, transparent 72%); animation: flash-pop 0.24s 1.3s ease-out forwards; }
+  @keyframes flash-pop {
+    0%   { opacity: 0; }
+    25%  { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  /* pixel ember bursts thrown off by each cut */
+  #loader .burst { position: absolute; width: 0; height: 0; }
+  #loader .b1 { left: 44vw; top: 57vh; --bt: 0.56s; }
+  #loader .b2 { left: 55vw; top: 43vh; --bt: 0.93s; }
+  #loader .b3 { left: 49vw; top: 50vh; --bt: 1.3s; }
+  #loader .burst i {
+    position: absolute;
+    width: 5px;
+    height: 5px;
+    background: #ffc890;
+    opacity: 0;
+    animation: spark-fly 0.55s var(--bt) cubic-bezier(0.2, 0.6, 0.4, 1) forwards;
+  }
+  #loader .burst i:nth-child(2n) { background: #e23d1c; width: 4px; height: 4px; }
+  @keyframes spark-fly {
+    0%   { transform: translate(0, 0); opacity: 1; }
+    100% { transform: translate(var(--dx), var(--dy)); opacity: 0; }
+  }
+
+  /* cut edges glow hot while the pieces fall apart */
+  #loader .edge {
+    position: absolute;
+    height: 2px;
+    width: 125vw;
+    left: -5vw;
+    opacity: 0;
+    transform-origin: 0 50%;
+    background: linear-gradient(90deg, transparent, #ff9a5c 20%, #ffd9ab 50%, #ff9a5c 80%, transparent);
+    filter: blur(1px) drop-shadow(0 0 9px rgba(226, 61, 28, 0.8));
+  }
+  #loader .e1 { top: 78vh; left: 0; transform: rotate(atan2(-56vh, 100vw)); animation: edge-glow 0.6s 1.5s ease-out forwards; }
+  @keyframes edge-glow {
+    0%   { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  /* faint scar each cut leaves behind until the screen falls apart */
+  #loader .scar {
+    position: absolute;
+    height: 1px;
+    width: 125vw;
+    left: -5vw;
+    opacity: 0;
+    transform-origin: 0 50%;
+    background: rgba(242, 239, 230, 0.28);
+  }
+  /* the cut line cracks open through the logo, just before the split */
+  #loader .c1 { top: 78vh; left: 0; transform: rotate(atan2(-56vh, 100vw)); animation: scar-in 0.1s 1.32s forwards, fade-out 0.2s 1.5s forwards; }
+  @keyframes scar-in  { to { opacity: 1; } }
+  @keyframes fade-out { to { opacity: 0; } }
+
+  /* the sparkle emblem — pulses, then gets cut down by the last slash */
+  #loader .l-spark {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 56px;
+    height: 56px;
+    transform: translate(-50%, -50%);
+    fill: #e23d1c;
+    shape-rendering: crispEdges;
+    filter: drop-shadow(0 0 10px rgba(226, 61, 28, 0.9)) drop-shadow(0 0 28px rgba(226, 61, 28, 0.45));
+    /* the sparkle is cleaved as the final blade crosses it */
+    animation: l-pulse 0.9s ease-in-out infinite alternate, l-die 0.22s 1.28s forwards;
+  }
+  @keyframes l-pulse { from { scale: 1; } to { scale: 1.12; } }
+  @keyframes l-die   { to { opacity: 0; scale: 1.6; } }
+
+  /* ---- page reveal after the cut ---- */
+  @keyframes pop-in {
+    0%   { transform: scale(0); opacity: 0; }
+    60%  { transform: scale(1.15); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  @keyframes rise-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+  .node .icon-box { animation: pop-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both; animation-delay: var(--ed, 1.6s); }
+  .node .label    { animation: rise-in 0.4s ease both; animation-delay: calc(var(--ed, 1.6s) + 0.08s); }
+  .center > *     { animation: rise-in 0.5s ease both; animation-delay: 1.55s; }
+  #wires line.w0  { animation: fade-in 0.8s ease both; animation-delay: 1.7s; }
+
+  @media (prefers-reduced-motion: reduce) {
+    #loader { display: none; }
+    .node .icon-box, .node .label, .center > *, #wires line.w0 { animation: none; }
+  }
+
+  template { display: none; }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <svg id="wires"></svg>
+  <div id="world">
+    <div class="center" id="center">
+      <svg class="spark" viewBox="0 0 24 24" aria-hidden="true">
+        <g fill="#e23d1c">
+          <rect x="11" y="3"  width="2" height="2"/><rect x="11" y="6"  width="2" height="2"/>
+          <rect x="11" y="9"  width="2" height="3"/><rect x="11" y="13" width="2" height="2"/>
+          <rect x="11" y="17" width="2" height="2"/><rect x="4"  y="11" width="2" height="2"/>
+          <rect x="7"  y="11" width="3" height="2"/><rect x="14" y="11" width="3" height="2"/>
+          <rect x="18" y="11" width="2" height="2"/><rect x="7"  y="7"  width="2" height="2"/>
+          <rect x="15" y="7"  width="2" height="2"/><rect x="7"  y="15" width="2" height="2"/>
+          <rect x="15" y="15" width="2" height="2"/><rect x="17" y="4"  width="2" height="2"/>
+        </g>
+      </svg>
+      <h1>Idea Forest</h1>
+      <div class="locale">
+        <svg viewBox="0 0 16 16" fill="none" stroke-width="1.3">
+          <path d="M8 14.5s4.5-4.2 4.5-7.5a4.5 4.5 0 1 0-9 0c0 3.3 4.5 7.5 4.5 7.5z"/>
+          <circle cx="8" cy="6.8" r="1.6"/>
+        </svg>
+        <span>Toronto</span>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="hint">Esc or click canvas to collapse branch</div>
+
+<!-- katana cut loader: slashes scar the dark screen, then it falls apart -->
+<div id="loader" aria-hidden="true">
+  <div class="piece p1"></div>
+  <div class="piece p2"></div>
+  <div class="scar c1"></div>
+  <div class="edge e1"></div>
+  <div class="flash f1"></div>
+  <div class="flash f2"></div>
+  <div class="flash f3"></div>
+  <div class="final-slash"></div>
+  <svg class="arcs" viewBox="-300 -300 600 600" aria-hidden="true">
+    <g class="arc a1" transform="rotate(-24) scale(1 0.78)">
+      <circle class="glow" r="180"/>
+      <circle class="core" r="180"/>
+    </g>
+    <g class="arc a2" transform="rotate(38) scale(1 0.85)">
+      <circle class="glow" r="125"/>
+      <circle class="core" r="125"/>
+    </g>
+    <g class="arc a3" transform="rotate(-65) scale(1 0.8)">
+      <circle class="glow" r="225"/>
+      <circle class="core" r="225"/>
+    </g>
+  </svg>
+  <div class="burst b1">
+    <i style="--dx:-64px; --dy:-38px"></i><i style="--dx:52px; --dy:-50px"></i>
+    <i style="--dx:-30px; --dy:44px"></i><i style="--dx:70px; --dy:22px"></i>
+    <i style="--dx:-78px; --dy:8px"></i><i style="--dx:24px; --dy:-66px"></i>
+  </div>
+  <div class="burst b2">
+    <i style="--dx:58px; --dy:-44px"></i><i style="--dx:-48px; --dy:-30px"></i>
+    <i style="--dx:36px; --dy:40px"></i><i style="--dx:-66px; --dy:26px"></i>
+    <i style="--dx:14px; --dy:-70px"></i><i style="--dx:74px; --dy:6px"></i>
+  </div>
+  <div class="burst b3">
+    <i style="--dx:-88px; --dy:-52px"></i><i style="--dx:76px; --dy:-66px"></i>
+    <i style="--dx:-44px; --dy:70px"></i><i style="--dx:92px; --dy:34px"></i>
+    <i style="--dx:-96px; --dy:14px"></i><i style="--dx:30px; --dy:-92px"></i>
+    <i style="--dx:60px; --dy:78px"></i><i style="--dx:-20px; --dy:-84px"></i>
+  </div>
+  <svg class="l-spark" viewBox="0 0 24 24" aria-hidden="true">
+    <g>
+      <rect x="11" y="3"  width="2" height="2"/><rect x="11" y="6"  width="2" height="2"/>
+      <rect x="11" y="9"  width="2" height="3"/><rect x="11" y="13" width="2" height="2"/>
+      <rect x="11" y="17" width="2" height="2"/><rect x="4"  y="11" width="2" height="2"/>
+      <rect x="7"  y="11" width="3" height="2"/><rect x="14" y="11" width="3" height="2"/>
+      <rect x="18" y="11" width="2" height="2"/><rect x="7"  y="7"  width="2" height="2"/>
+      <rect x="15" y="7"  width="2" height="2"/><rect x="7"  y="15" width="2" height="2"/>
+      <rect x="15" y="15" width="2" height="2"/><rect x="17" y="4"  width="2" height="2"/>
+    </g>
+  </svg>
+</div>
+
+<!-- node icon templates (cloned at runtime, no innerHTML needed) -->
+<template id="tpl-node">
+  <div class="node">
+    <div class="icon-box"></div>
+    <div class="label"></div>
+    <div class="sub"></div>
+  </div>
+</template>
+<script>
+/* ============ pixel-art icons ============ */
+/* 13x13 bitmaps; 'X' = filled pixel, rendered as crisp 1x1 SVG rects */
+const PIXEL_ICONS = {
+  tray: [
+    '.............',
+    '.XXXXXXXXXXX.',
+    '.X.........X.',
+    '.XXXXXXXXXXX.',
+    '..X.......X..',
+    '..X.XXXXX.X..',
+    '..X.......X..',
+    '..X.......X..',
+    '..X.......X..',
+    '..X.......X..',
+    '..XXXXXXXXX..',
+    '.............',
+    '.............'
+  ],
+  people: [
+    '.............',
+    '..XX.....XX..',
+    '.X..X...X..X.',
+    '.X..X...X..X.',
+    '..XX.....XX..',
+    '.............',
+    '..XX.....XX..',
+    '.X..X...X..X.',
+    'X....X.X....X',
+    'X....X.X....X',
+    'X....X.X....X',
+    '.............',
+    '.............'
+  ],
+  note: [
+    '.............',
+    '...XXXXXXXX..',
+    '...X......X..',
+    '...X......X..',
+    '...X......X..',
+    '...X......X..',
+    '...X......X..',
+    '...X.....XX..',
+    '..XX....XXX..',
+    '.XXX.....X...',
+    '..X..........',
+    '.............',
+    '.............'
+  ],
+  globe: [
+    '.............',
+    '....XXXXX....',
+    '..XX..X..XX..',
+    '.X....X....X.',
+    '.X....X....X.',
+    '.XXXXXXXXXXX.',
+    '.X....X....X.',
+    '.X....X....X.',
+    '..XX..X..XX..',
+    '....XXXXX....',
+    '.............',
+    '.............',
+    '.............'
+  ],
+  case: [
+    '.............',
+    '....XXXXX....',
+    '....X...X....',
+    '.XXXXXXXXXXX.',
+    '.X.........X.',
+    '.X.........X.',
+    '.X.........X.',
+    '.X.........X.',
+    '.XXXXXXXXXXX.',
+    '.............',
+    '.............',
+    '.............',
+    '.............'
+  ],
+  play: [
+    '.............',
+    '...X.........',
+    '...XX........',
+    '...X.X.......',
+    '...X..X......',
+    '...X...X.....',
+    '...X....X....',
+    '...X...X.....',
+    '...X..X......',
+    '...X.X.......',
+    '...XX........',
+    '...X.........',
+    '.............'
+  ],
+  folder: [
+    '.............',
+    '.XXXXX.......',
+    '.X...XX......',
+    '.X....XXXXX..',
+    '.X........X..',
+    '.X........X..',
+    '.X........X..',
+    '.X........X..',
+    '.XXXXXXXXXX..',
+    '.............',
+    '.............',
+    '.............',
+    '.............'
+  ],
+  book: [
+    '.............',
+    '.XXXXX.XXXXX.',
+    '.X...X.X...X.',
+    '.X.X.X.X.X.X.',
+    '.X...X.X...X.',
+    '.X.X.X.X.X.X.',
+    '.X...X.X...X.',
+    '.XXXXX.XXXXX.',
+    '.............',
+    '.............',
+    '.............',
+    '.............',
+    '.............'
+  ],
+  gift: [
+    '.............',
+    '...XX...XX...',
+    '..X..X.X..X..',
+    '...XXXXXXX...',
+    '.XXXXXXXXXXX.',
+    '.X....X....X.',
+    '.XXXXXXXXXXX.',
+    '.X....X....X.',
+    '.X....X....X.',
+    '.XXXXXXXXXXX.',
+    '.............',
+    '.............',
+    '.............'
+  ]
+};
+
+const SVGNS = 'http://www.w3.org/2000/svg';
+
+function buildPixelIcon(name) {
+  const map = PIXEL_ICONS[name];
+  const svg = document.createElementNS(SVGNS, 'svg');
+  svg.setAttribute('viewBox', '0 0 13 13');
+  map.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      if (row[x] !== 'X') continue;
+      const r = document.createElementNS(SVGNS, 'rect');
+      r.setAttribute('x', x); r.setAttribute('y', y);
+      r.setAttribute('width', 1); r.setAttribute('height', 1);
+      svg.appendChild(r);
+    }
+  });
+  return svg;
+}
+
+/* ============ data ============ */
+/* offsets normalized to a 1280x700 reference frame, scaled at runtime */
+const NODES = [
+  { label:'Northwind',  icon:'tray',   x:-0.018, y:-0.355, sub:'Side project archive',  leaves:['ERP fever dream','Invoice poetry','Sunset plan'] },
+  { label:'Threads',    icon:'people', x:-0.196, y:-0.290, sub:'Conversations to keep', leaves:['Mentor notes','Design twitter','Group chats'] },
+  { label:'Listen',     icon:'note',   x: 0.305, y:-0.330, sub:'Albums on rotation',    leaves:['Ambient mornings','Club archive','Mix CDs'] },
+  { label:'Places',     icon:'globe',  x: 0.540, y:-0.280, sub:'Cities to revisit',     leaves:['Tokyo alleys','Lisbon light','Oslo fjords'] },
+  { label:'Kitchen',    icon:'note',   x:-0.366, y:-0.185, sub:'Recipes to try',        leaves:['Miso butter pasta','Sourdough v3','Cast iron care'] },
+  { label:'Experience', icon:'people', x: 0.252, y:-0.078, sub:'Ten years of teams',    leaves:['In-house chapter','Studio solo','Agency years'] },
+  { label:'Atlas',      icon:'case',   x: 0.184, y: 0.030, sub:'Client work map',       leaves:['Fintech era','Retail sprints','Museum site'] },
+  { label:'Drafts',     icon:'tray',   x:-0.297, y: 0.055, sub:'Half-written essays',   leaves:['Taste vs speed','On pixel fonts','Slow software'] },
+  { label:'Watch',      icon:'play',   x:-0.192, y: 0.148, sub:'Films and talks queue', leaves:['Jodorowsky docs','Config talks','Tarkovsky list'] },
+  { label:'Field Notes',icon:'folder', x:-0.486, y: 0.192, sub:'Observations on paper', leaves:['Street typography','Cafe layouts','Signage finds'] },
+  { label:'Signals',    icon:'globe',  x:-0.234, y: 0.318, sub:'Trends worth watching', leaves:['Agent-native UI','Spring physics UX'] },
+  { label:'Read',       icon:'book',   x: 0.172, y: 0.207, sub:'Shelf of the moment',   leaves:['Norm chronicles','Type specimens','Sci-fi pile'] },
+  { label:'Sketches',   icon:'folder', x: 0.144, y: 0.333, sub:'Loose visual ideas',    leaves:['Radial menus','Pixel icon set','Map doodles'] },
+  { label:'Rituals',    icon:'gift',   x: 0.330, y: 0.280, sub:'Small daily anchors',   leaves:['Morning pages','Friday demos','Walk loops'] },
+  { label:'Tooling',    icon:'gift',   x: 0.094, y: 0.430, sub:'Workbench upgrades',    leaves:['Keyboard layers','CLI gardening','Theme tinkering'] }
+];
+
+/* ============ setup ============ */
+const stage = document.getElementById('stage');
+const world = document.getElementById('world');
+const wires = document.getElementById('wires');
+const hint  = document.getElementById('hint');
+const centerEl = document.getElementById('center');
+const nodeTpl = document.getElementById('tpl-node');
+
+let W = innerWidth, H = innerHeight;
+let pan = { tx: 0, ty: 0, cx: 0, cy: 0 };  /* target + center's smoothed copy */
+let focused = null;
+let nodeDrag = null;
+let t = 0;
+
+/* hover focus: fade everything except the hovered node */
+function setHoverFade(target) {
+  if (focused) return;
+  NODES.forEach(o => {
+    o.el.classList.toggle('faded', !!target && o !== target);
+    o.wire.classList.toggle('faded', !!target);
+  });
+  centerEl.classList.toggle('faded', !!target);
+}
+
+/* a node's displacement becomes its new home (normalized + clamped) */
+function commitHome(n) {
+  const kx = (W / 2 - 105) / 0.56;
+  const ky = (H / 2 - 125) / 0.45;
+  /* clamp to the wall margins so a drop near an edge doesn't snap inward */
+  const xm = (W / 2 - 75) / kx, ym = (H / 2 - 100) / ky;
+  n.x = Math.max(-xm, Math.min(xm, n.x + n.ox / kx));
+  n.y = Math.max(-ym, Math.min(ym, n.y + n.oy / ky));
+  n.ox = 0; n.oy = 0;
+  n.vx *= 0.5; n.vy *= 0.5;   /* soft skid-and-settle at the new spot */
+}
+
+/* center sparkle reacts when something crashes into the Idea Forest cluster */
+const sparkEl = centerEl.querySelector('.spark');
+let centerBonkT = 0;
+function centerBonk() {
+  if (t - centerBonkT < 0.5) return;
+  centerBonkT = t;
+  sparkEl.classList.remove('spark-hit');
+  void sparkEl.offsetWidth;   /* restart the animation */
+  sparkEl.classList.add('spark-hit');
+}
+
+/* impact squash, with a short cooldown so sustained contact doesn't strobe */
+function bonk(n) {
+  if (t - (n.bonkT || 0) < 0.4) return;
+  n.bonkT = t;
+  n.iconSvg.classList.remove('bonk');
+  void n.iconSvg.offsetWidth;   /* restart the animation */
+  n.iconSvg.classList.add('bonk');
+}
+
+NODES.forEach((n, i) => {
+  const el = nodeTpl.content.firstElementChild.cloneNode(true);
+  el.querySelector('.icon-box').appendChild(buildPixelIcon(n.icon));
+  n.iconSvg = el.querySelector('.icon-box svg');
+  /* staggered pop-in as the loader's cut pieces fall away */
+  el.style.setProperty('--ed', (1.6 + i * 0.045) + 's');
+  el.querySelector('.label').textContent = n.label;
+  el.querySelector('.sub').textContent = n.sub;
+  el.addEventListener('click', e => {
+    e.stopPropagation();
+    if (!n.wasDragged) focusNode(n);
+    n.wasDragged = false;
+  });
+  el.addEventListener('mouseenter', () => setHoverFade(n));
+  el.addEventListener('mouseleave', () => setHoverFade(null));
+  el.addEventListener('pointerdown', e => {
+    e.stopPropagation();
+    nodeDrag = { n, sx: e.clientX, sy: e.clientY, ox: n.ox, oy: n.oy, lx: e.clientX, ly: e.clientY };
+    n.wasDragged = false;
+    el.classList.add('dragging');
+  });
+  world.appendChild(el);
+  n.el = el;
+
+  const ln = document.createElementNS(SVGNS, 'line');
+  ln.classList.add('w0');   /* initial wires fade in with the reveal; leaf wires don't */
+  wires.appendChild(ln);
+  n.wire = ln;
+
+  /* drift parameters — unique per node so motion never syncs */
+  n.seed = Math.abs(Math.sin((n.x * 91.7 + n.y * 47.3) * 1000)) * 100;
+  n.cur = { x: 0, y: 0 };
+  /* spring displacement from home (set while dragging, relaxes back after) */
+  n.ox = 0; n.oy = 0; n.vx = 0; n.vy = 0;
+  /* each node follows the pan on its own spring → elastic trailing with
+     a little overshoot when the center stops moving */
+  n.panRate = 0.05 + Math.abs(Math.sin(n.seed)) * 0.06;
+  n.panx = 0; n.pany = 0; n.pvx = 0; n.pvy = 0;
+});
+
+/* ============ focus / leaves ============ */
+function leafTargets(node, count) {
+  /* fan chips away from center, alternating sides of the branch axis */
+  const ang = Math.atan2(node.cur.y, node.cur.x);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const side = i % 2 === 0 ? 1 : -1;
+    const spread = (0.55 + Math.floor(i / 2) * 0.5) * side;
+    const a = ang + spread;
+    const r = 120 + (i % 3) * 26;
+    out.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+  }
+  return out;
+}
+
+function focusNode(node) {
+  /* clicking the focused node again toggles it back to normal */
+  if (focused === node) { collapse(); return; }
+  collapse();
+  setHoverFade(null);
+  focused = node;
+  node.el.classList.add('focused');
+  centerEl.classList.add('dim');
+  NODES.forEach(o => { if (o !== node) { o.el.classList.add('dim'); o.wire.classList.add('dim'); } });
+  hint.classList.add('show');
+
+  const targets = leafTargets(node, node.leaves.length);
+  node.leafEls = node.leaves.map((text, i) => {
+    const chip = document.createElement('div');
+    chip.className = 'leaf';
+    chip.textContent = text;
+    world.appendChild(chip);
+    const ln = document.createElementNS(SVGNS, 'line');
+    ln.classList.add('leaf-wire');
+    wires.appendChild(ln);
+    return {
+      el: chip, wire: ln,
+      x: 0, y: 0, vx: 0, vy: 0,          /* spring state, relative to node */
+      tx: targets[i].x, ty: targets[i].y,
+      delay: i * 6                        /* frames before this chip's spring engages */
+    };
+  });
+}
+
+function collapse() {
+  if (!focused) return;
+  focused.el.classList.remove('focused');
+  (focused.leafEls || []).forEach(l => { l.el.remove(); l.wire.remove(); });
+  focused.leafEls = null;
+  focused = null;
+  centerEl.classList.remove('dim');
+  NODES.forEach(o => { o.el.classList.remove('dim'); o.wire.classList.remove('dim'); });
+  hint.classList.remove('show');
+}
+
+addEventListener('keydown', e => { if (e.key === 'Escape') collapse(); });
+
+/* ============ pan / drag ============ */
+/* dragging the canvas or the center moves the constellation (with elastic lag);
+   dragging a node displaces just that node, which springs back on release */
+let drag = null;
+stage.addEventListener('pointerdown', e => {
+  drag = { sx: e.clientX, sy: e.clientY, px: pan.tx, py: pan.ty, moved: false };
+  stage.setPointerCapture(e.pointerId);
+});
+/* grabbing the center is the same pan, but with explicit grab feedback */
+centerEl.addEventListener('pointerdown', () => centerEl.classList.add('dragging'));
+
+addEventListener('pointermove', e => {
+  if (nodeDrag) {
+    const { n } = nodeDrag;
+    const dx = e.clientX - nodeDrag.sx, dy = e.clientY - nodeDrag.sy;
+    if (Math.abs(dx) + Math.abs(dy) > 4) n.wasDragged = true;
+    n.ox = nodeDrag.ox + dx;
+    n.oy = nodeDrag.oy + dy;
+    /* track pointer velocity (capped) so release inherits a fling */
+    n.vx = Math.max(-45, Math.min(45, (e.clientX - nodeDrag.lx) * 0.6));
+    n.vy = Math.max(-45, Math.min(45, (e.clientY - nodeDrag.ly) * 0.6));
+    nodeDrag.lx = e.clientX; nodeDrag.ly = e.clientY;
+    nodeDrag.lt = performance.now();
+    return;
+  }
+  if (!drag) return;
+  const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+  if (Math.abs(dx) + Math.abs(dy) > 4) { drag.moved = true; stage.classList.add('dragging'); }
+  pan.tx = drag.px + dx;
+  pan.ty = drag.py + dy;
+});
+
+addEventListener('pointerup', e => {
+  if (nodeDrag) {
+    const { n } = nodeDrag;
+    n.el.classList.remove('dragging');
+    /* if the pointer paused before release, the old fling velocity is stale —
+       this is a deliberate placement, not a throw */
+    if (performance.now() - (nodeDrag.lt || 0) > 90) { n.vx = 0; n.vy = 0; }
+    /* a real fling glides free (friction + bounces) and settles where it stops;
+       a gentle drop commits in place immediately */
+    if (Math.hypot(n.vx, n.vy) > 2.5) n.free = true;
+    else commitHome(n);
+    nodeDrag = null;
+  }
+  if (drag && !drag.moved && e.target === stage) collapse();
+  drag = null;
+  stage.classList.remove('dragging');
+  centerEl.classList.remove('dragging');
+});
+stage.addEventListener('click', e => { if (e.target === stage || e.target === world) collapse(); });
+
+addEventListener('resize', () => { W = innerWidth; H = innerHeight; });
+
+/* ============ animation loop ============ */
+function drift(seed, t, amp) {
+  return {
+    x: (Math.sin(t * 0.31 + seed) + Math.sin(t * 0.13 + seed * 2.1)) * amp,
+    y: (Math.cos(t * 0.23 + seed * 1.3) + Math.sin(t * 0.17 + seed * 0.7)) * amp
+  };
+}
+
+function tick() {
+  t += 0.016;
+  /* center tracks the pan target quickly; satellites lag at their own rates */
+  pan.cx += (pan.tx - pan.cx) * 0.22;
+  pan.cy += (pan.ty - pan.cy) * 0.22;
+
+  /* spread factors sized so the widest node (|x|≈0.54, |y|≈0.43) stays inside the viewport */
+  const kx = (W / 2 - 105) / 0.56;
+  const ky = (H / 2 - 125) / 0.45;
+
+  const cd = drift(7.7, t, 2.5);
+  const ccx = W / 2 + pan.cx + cd.x, ccy = H / 2 + pan.cy + cd.y;
+  centerEl.style.transform = `translate(${ccx}px, ${ccy}px) translate(-50%, -50%)`;
+
+  NODES.forEach(n => {
+    /* spring toward the pan target: satellites trail the center and
+       overshoot a touch when it stops, like they're tethered to it */
+    n.pvx += (pan.tx - n.panx) * (n.panRate * 0.55);
+    n.pvy += (pan.ty - n.pany) * (n.panRate * 0.55);
+    n.pvx *= 0.84; n.pvy *= 0.84;
+    n.panx += n.pvx;
+    n.pany += n.pvy;
+
+    /* thrown nodes glide free on friction; everything else springs home */
+    if (!nodeDrag || nodeDrag.n !== n) {
+      if (n.free) {
+        n.vx *= 0.97; n.vy *= 0.97;   /* lighter friction = longer, smoother glide */
+        n.ox += n.vx; n.oy += n.vy;
+        if (Math.hypot(n.vx, n.vy) < 0.15) { n.free = false; commitHome(n); }
+      } else {
+        n.vx += -n.ox * 0.045; n.vy += -n.oy * 0.045;
+        n.vx *= 0.91; n.vy *= 0.91;   /* floatier return spring */
+        n.ox += n.vx; n.oy += n.vy;
+      }
+    }
+
+    const d = drift(n.seed, t, 5);
+    n.bx = W / 2 + n.panx + n.x * kx + d.x;
+    n.by = H / 2 + n.pany + n.y * ky + d.y;
+  });
+
+  /* ---- collisions: nodes shoulder each other (and the center) aside ---- */
+  /* radius scales with layout spread so resting nodes never overlap-push
+     on small viewports (nearest natural pair ≈ 93px at full 1280x800 spread) */
+  const cs = Math.min(kx / 955, ky / 611, 1);
+  const R = 90 * cs, CR = 96 * cs;
+  for (let i = 0; i < NODES.length; i++) {
+    for (let j = i + 1; j < NODES.length; j++) {
+      const a = NODES[i], b = NODES[j];
+      const dx = (b.bx + b.ox) - (a.bx + a.ox);
+      const dy = (b.by + b.oy) - (a.by + a.oy);
+      const dist = Math.hypot(dx, dy);
+      if (dist === 0 || dist >= R) continue;
+      const ux = dx / dist, uy = dy / dist, ov = R - dist;
+      const aHeld = nodeDrag && nodeDrag.n === a;
+      const bHeld = nodeDrag && nodeDrag.n === b;
+      /* a held node is immovable — it plows the other one fully aside */
+      const aS = aHeld ? 0 : (bHeld ? 1 : 0.5);
+      const bS = bHeld ? 0 : (aHeld ? 1 : 0.5);
+      /* gentle positional separation — strong values feel sticky/snappy */
+      a.ox -= ux * ov * 0.16 * aS; a.oy -= uy * ov * 0.16 * aS;
+      a.vx -= ux * ov * 0.05 * aS; a.vy -= uy * ov * 0.05 * aS;
+      b.ox += ux * ov * 0.16 * bS; b.oy += uy * ov * 0.16 * bS;
+      b.vx += ux * ov * 0.05 * bS; b.vy += uy * ov * 0.05 * bS;
+      /* elastic impulse: exchange momentum along the contact normal so
+         fast hits send neighbors flying and chain into further collisions */
+      const rv = (b.vx - a.vx) * ux + (b.vy - a.vy) * uy;
+      if (rv < 0) {
+        const jmp = -rv * 0.85;
+        a.vx -= jmp * ux * aS; a.vy -= jmp * uy * aS;
+        b.vx += jmp * ux * bS; b.vy += jmp * uy * bS;
+        if (jmp > 3.5) { bonk(a); bonk(b); }
+      }
+    }
+    /* keep satellites from overlapping the center cluster */
+    const s = NODES[i];
+    if (!(nodeDrag && nodeDrag.n === s)) {
+      const dx = (s.bx + s.ox) - ccx, dy = (s.by + s.oy) - ccy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 0 && dist < CR) {
+        const ux = dx / dist, uy = dy / dist, ov = CR - dist;
+        /* approach speed toward the center decides if this is a real hit */
+        const appr = -(s.vx * ux + s.vy * uy);
+        if (appr > 1.5) { centerBonk(); bonk(s); }
+        s.ox += ux * ov * 0.14; s.oy += uy * ov * 0.14;
+        s.vx += ux * ov * 0.04; s.vy += uy * ov * 0.04;
+      }
+    }
+  }
+
+  NODES.forEach(n => {
+    /* bounce off the viewport walls (gliding or shoved nodes alike) */
+    if (!(nodeDrag && nodeDrag.n === n)) {
+      const m = 70, mb = 95;
+      if (n.bx + n.ox < m)      { n.ox = m - n.bx;      if (n.vx < 0) { if (n.vx < -2) bonk(n); n.vx *= -0.7; } }
+      if (n.bx + n.ox > W - m)  { n.ox = W - m - n.bx;  if (n.vx > 0) { if (n.vx > 2) bonk(n);  n.vx *= -0.7; } }
+      if (n.by + n.oy < m)      { n.oy = m - n.by;      if (n.vy < 0) { if (n.vy < -2) bonk(n); n.vy *= -0.7; } }
+      if (n.by + n.oy > H - mb) { n.oy = H - mb - n.by; if (n.vy > 0) { if (n.vy > 2) bonk(n);  n.vy *= -0.7; } }
+    }
+    const px = n.bx + n.ox;
+    const py = n.by + n.oy;
+    n.cur.x = px - ccx; n.cur.y = py - ccy;
+    n.el.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)`;
+
+    /* wire runs from just outside the center text to just outside the node icon */
+    const dx = px - ccx, dy = py - ccy;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len;
+    n.wire.setAttribute('x1', ccx + ux * 58);
+    n.wire.setAttribute('y1', ccy + uy * 58);
+    n.wire.setAttribute('x2', px - ux * 42);
+    n.wire.setAttribute('y2', py - uy * 42);
+
+    /* leaves spring out from the focused node */
+    if (focused === n && n.leafEls) {
+      n.leafEls.forEach(l => {
+        if (l.delay > 0) { l.delay--; }
+        else {
+          l.vx += (l.tx - l.x) * 0.09; l.vy += (l.ty - l.y) * 0.09;
+          l.vx *= 0.78; l.vy *= 0.78;
+          l.x += l.vx; l.y += l.vy;
+        }
+        const lx = px + l.x, ly = py + l.y;
+        const prog = Math.min(1, Math.hypot(l.x, l.y) / (Math.hypot(l.tx, l.ty) || 1));
+        l.el.style.opacity = prog;
+        l.el.style.transform = `translate(${lx}px, ${ly}px) translate(-50%, -50%)`;
+        l.wire.setAttribute('x1', px); l.wire.setAttribute('y1', py);
+        l.wire.setAttribute('x2', lx); l.wire.setAttribute('y2', ly);
+        l.wire.style.opacity = prog;
+      });
+    }
+  });
+
+  requestAnimationFrame(tick);
+}
+tick();
+
+/* drop the loader once the cut sequence has fully played */
+setTimeout(() => { const l = document.getElementById('loader'); if (l) l.remove(); }, 2500);
+</script>
+</body>
+</html>
